@@ -1,10 +1,11 @@
+
 name: Build ATLAS Market Prices APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'atlas-market-prices.zip'
+      - 'atlas_market_prices.zip'
       - '.github/workflows/build-apk.yml'
 
 jobs:
@@ -12,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -25,23 +26,25 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      - name: Extract project
+      - name: Extract Flutter project
         run: |
           mkdir -p app
-          unzip -q atlas-market-prices.zip -d app
+          unzip -q atlas_market_prices.zip -d app
 
       - name: Find Flutter project
         id: locate
         run: |
           FILE=$(find app -name pubspec.yaml -print -quit)
           if [ -z "$FILE" ]; then
-            echo "pubspec.yaml not found"
+            echo "ERROR: pubspec.yaml not found in ZIP"
             exit 1
           fi
-          echo "project_dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+          DIR=$(dirname "$FILE")
+          echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Build APK
+      - name: Build Release APK
         run: |
           cd "${{ steps.locate.outputs.project_dir }}"
           flutter pub get
@@ -53,3 +56,4 @@ jobs:
           name: ATLAS-Market-Prices-APK
           path: app/**/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 7
