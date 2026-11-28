@@ -13,52 +13,108 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 3. Install Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Extract project
+      # 4. Extract project ZIP
+      - name: Extract Flutter project
         run: |
           mkdir -p app
           unzip -q atlas_market_prices.zip -d app
 
+      # 5. Locate Flutter project
       - name: Find Flutter project
         id: locate
         run: |
           FILE=$(find app -name pubspec.yaml -print -quit)
+
           if [ -z "$FILE" ]; then
             echo "ERROR: pubspec.yaml not found"
             exit 1
           fi
+
           DIR=$(dirname "$FILE")
           echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
 
+      # 6. Generate Android platform
       - name: Generate Android platform
         run: |
           cd "${{ steps.locate.outputs.project_dir }}"
-          flutter create --platforms=android --org com.atlas.marketprices --project-name atlas_market_prices .
-          
+          flutter create \
+            --platforms=android \
+            --org com.atlas.marketprices \
+            --project-name atlas_market_prices .
+
+      # 7. Update Android Compile SDK to 36
+      - name: Set Android Compile SDK 36
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ]
+
+          gradle = next((p for p in files if p.exists()), None)
+
+          if gradle is None:
+              raise SystemExit("Android Gradle file not found")
+
+          content = gradle.read_text()
+
+          if gradle.suffix == ".kts":
+              replacement = "compileSdk = 36"
+          else:
+              replacement = "compileSdkVersion 36"
+
+          pattern = r"(?m)^(\s*)(?:compileSdkVersion|compileSdk)\s*(?:=\s*)?.*$"
+
+          updated, count = re.subn(
+              pattern,
+              lambda m: m.group(1) + replacement,
+              content,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit("Could not find compileSdk setting")
+
+          gradle.write_text(updated)
+          print(f"Updated {gradle} to compile SDK 36")
+          PY
+
+      # 8. Install dependencies
       - name: Install dependencies
         run: |
           cd "${{ steps.locate.outputs.project_dir }}"
           flutter pub get
 
+      # 9. Build Release APK
       - name: Build Release APK
         run: |
           cd "${{ steps.locate.outputs.project_dir }}"
           flutter build apk --release
 
+      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
