@@ -28,7 +28,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Extract Flutter project
+      - name: Extract project
         run: |
           mkdir -p app
           unzip -q atlas_market_prices.zip -d app
@@ -38,22 +38,31 @@ jobs:
         run: |
           FILE=$(find app -name pubspec.yaml -print -quit)
           if [ -z "$FILE" ]; then
-            echo "ERROR: pubspec.yaml not found in ZIP"
+            echo "ERROR: pubspec.yaml not found"
             exit 1
           fi
           DIR=$(dirname "$FILE")
           echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Build Release APK
+      - name: Generate Android platform
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+          flutter create --platforms=android --org com.atlas.marketprices --project-name atlas_market_prices .
+          
+      - name: Install dependencies
         run: |
           cd "${{ steps.locate.outputs.project_dir }}"
           flutter pub get
+
+      - name: Build Release APK
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
           flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ATLAS-Market-Prices-APK
-          path: app/**/build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ steps.locate.outputs.project_dir }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
